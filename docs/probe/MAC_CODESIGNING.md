@@ -17,7 +17,7 @@ DBExplorer-Probe는 빌드 과정에서 `install_name_tool`로 Qt 절대경로�
 - 로컬 실행 및 사내 배포에 적합
 - 외부 배포 시 macOS Gatekeeper 경고 발생
 
-해당 로직은 [`cmake/fix_rpath.cmake`](../cmake/fix_rpath.cmake)의 **섹션 6**에 구현되어 있습니다.
+해당 로직은 `cmake/fix_rpath.cmake`의 **섹션 6**에 구현되어 있습니다.
 
 ## Developer ID 서명으로 전환하기
 

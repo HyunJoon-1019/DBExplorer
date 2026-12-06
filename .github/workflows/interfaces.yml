@@ -1,0 +1,80 @@
+name: Interfaces
+
+# 이 저장소는 포트폴리오 공개용이라 본체 구현과 29종 DB 플러그인이 빠져
+# 있다. 그래서 빌드로 확인할 수 없고, 공개한 것 — 플러그인 계약 헤더,
+# 문서, 실행 화면 — 이 온전한지를 검사한다.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  plugin-contract:
+    name: Plugin interface headers compile against Qt
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6 base
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qt6-base-dev pkg-config
+
+      - name: Compile each interface header on its own
+        run: |
+          set -u
+          CXXFLAGS="$(pkg-config --cflags Qt6Core) -fPIC -std=c++17 -Wall -Wextra"
+
+          # 두 헤더는 프로젝트 자체 정의 헤더인 DBExplorerDef.h 를 포함한다.
+          # 그 헤더는 공개 범위에 없으므로 여기서는 "그 하나를 빼면
+          # 자립적인가" 만 확인한다. 다른 오류가 섞여 있으면 실패시킨다.
+          NEEDS_DEF="docs/architecture/DatabasePluginInterface.h docs/architecture/ToolInterface.h"
+
+          fail=0
+          for h in $(find docs/architecture -name '*.h' | sort); do
+            # 같은 헤더를 두 번 포함해 include guard 까지 함께 본다
+            printf '#include "%s"\n#include "%s"\nint main(){return 0;}\n' "$h" "$h" > tu.cpp
+
+            if g++ $CXXFLAGS tu.cpp -I. -Idocs/architecture -fsyntax-only 2> err.log; then
+              echo "  ok      $h"
+              continue
+            fi
+
+            case " $NEEDS_DEF " in
+              *" $h "*)
+                # DBExplorerDef.h 가 없다는 오류 하나만 남아야 한다
+                others=$(grep -c 'error:' err.log)
+                defonly=$(grep -c "DBExplorerDef.h.*No such file" err.log)
+                if [ "$defonly" -ge 1 ] && [ "$others" -le 1 ]; then
+                  echo "  skip    $h  (비공개 DBExplorerDef.h 외에는 자립적)"
+                else
+                  echo "  FAIL    $h  (DBExplorerDef.h 누락 외의 오류가 있습니다)"
+                  sed 's/^/          /' err.log
+                  fail=1
+                fi
+                ;;
+              *)
+                echo "  FAIL    $h"
+                sed 's/^/          /' err.log
+                fail=1
+                ;;
+            esac
+          done
+
+          rm -f tu.cpp err.log
+          echo "---"
+          exit $fail
+
+  docs-and-screenshots:
+    name: Docs links and screenshots
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Relative links in Markdown resolve
+        run: python3 .github/scripts/check_links.py
+
+      - name: Screenshots are intact PNG files
+        run: python3 .github/scripts/check_screenshots.py

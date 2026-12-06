@@ -21,15 +21,15 @@
 
 사용자 및 AI 에이전트를 위해 제공되는 상세 가이드입니다:
 
-1. 🤖 [**AI 연동 및 자동화 가이드**](docs/AI_GUIDE.md)  
+1. 🤖 [**AI 연동 및 자동화 가이드**](AI_GUIDE.md)  
    - GUI 없이 CLI/헤드리스 환경에서 실행하는 방법
    - 표준 종료 코드(Exit Code) 및 `Report/*.md` 자동 분석 워크플로우
    - AI 에이전트 지시 프롬프트 템플릿 및 CI/CD 파이프라인 연동 예제
-2. 🛠️ [**테스트 케이스 개발 및 수정 가이드**](docs/TEST_DEVELOPMENT.md)  
+2. 🛠️ [**테스트 케이스 개발 및 수정 가이드**](TEST_DEVELOPMENT.md)  
    - Unit / Smoke / GUI 레벨별 표준 C++ 구현 패턴 및 템플릿
    - `TestReportWriter` API 명세 및 리포트 테이블 주의사항
    - 신규 데이터베이스 테스트 추가 5단계 절차
-3. ⚙️ [**설정 파일 상세 레퍼런스**](docs/CONFIG_REFERENCE.md)  
+3. ⚙️ [**설정 파일 상세 레퍼런스**](CONFIG_REFERENCE.md)  
    - `connections.json` 스키마 및 27개 DB별 기본 포트/계정/JDBC 드라이버 매핑표
    - `test_config.json` 스키마 및 테스트 활성화 플래그 설명
    - 파일 배치 경로 규격
