@@ -22,10 +22,29 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq qt6-base-dev pkg-config
 
+      - name: Locate Qt 6 headers
+        id: qt
+        run: |
+          # pkg-config 이름은 배포판마다 다르다. 있으면 쓰고, 없으면
+          # QtCore 헤더를 직접 찾는다. 러너 셸이 -e 로 돌기 때문에
+          # 실패할 수 있는 조회는 모두 || true 로 받는다.
+          flags="$(pkg-config --cflags Qt6Core 2>/dev/null || true)"
+          if [ -z "$flags" ]; then
+            core="$(find /usr/include -type d -name QtCore -path '*qt6*' 2>/dev/null | head -1 || true)"
+            if [ -z "$core" ]; then
+              echo "Qt 6 헤더를 찾지 못했습니다." >&2
+              find /usr/include -maxdepth 3 -type d -name 'qt6*' >&2 || true
+              exit 1
+            fi
+            flags="-I$(dirname "$core") -I$core"
+          fi
+          echo "qt_flags=$flags" >> "$GITHUB_OUTPUT"
+          echo "Qt flags: $flags"
+
       - name: Compile each interface header on its own
         run: |
           set -u
-          CXXFLAGS="$(pkg-config --cflags Qt6Core) -fPIC -std=c++17 -Wall -Wextra"
+          CXXFLAGS="${{ steps.qt.outputs.qt_flags }} -fPIC -std=c++17 -Wall -Wextra"
 
           # 두 헤더는 프로젝트 자체 정의 헤더인 DBExplorerDef.h 를 포함한다.
           # 그 헤더는 공개 범위에 없으므로 여기서는 "그 하나를 빼면
@@ -45,8 +64,8 @@ jobs:
             case " $NEEDS_DEF " in
               *" $h "*)
                 # DBExplorerDef.h 가 없다는 오류 하나만 남아야 한다
-                others=$(grep -c 'error:' err.log)
-                defonly=$(grep -c "DBExplorerDef.h.*No such file" err.log)
+                others=$(grep -c 'error:' err.log || true)
+                defonly=$(grep -c "DBExplorerDef.h.*No such file" err.log || true)
                 if [ "$defonly" -ge 1 ] && [ "$others" -le 1 ]; then
                   echo "  skip    $h  (비공개 DBExplorerDef.h 외에는 자립적)"
                 else
