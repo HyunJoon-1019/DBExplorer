@@ -1,0 +1,24 @@
+name: Docs
+
+# 이 저장소는 포트폴리오 공개용이라 본체 구현과 29종 DB 플러그인이 빠져
+# 있다. 빌드로는 확인할 수 없으므로, 공개한 문서와 실행 화면이 온전한지를
+# 검사한다. 플러그인 계약 헤더의 컴파일 검사는 interfaces.yml 에 있다.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  docs-and-screenshots:
+    name: Docs links and screenshots
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Relative links in Markdown resolve
+        run: python3 .github/scripts/check_links.py
+
+      - name: Screenshots are intact PNG files
+        run: python3 .github/scripts/check_screenshots.py
