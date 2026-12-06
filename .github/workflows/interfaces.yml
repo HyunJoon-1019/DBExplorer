@@ -1,12 +1,13 @@
 name: Interfaces
 
-# 플러그인 계약 헤더가 Qt 상대로 각각 단독 컴파일되는지 검사한다.
-#
-# 아직 러너에서 Qt 헤더를 찾는 단계가 실패하고 있어 push 트리거를 떼어
-# 두었다. 수동 실행으로 고친 뒤 push 로 되돌리고 배지를 붙인다.
-# 문서·스크린샷 검사는 docs.yml 에서 따로 돌고 있다.
+# 플러그인이 구현해야 하는 계약 헤더가 Qt 상대로 각각 단독 컴파일되는지
+# 검사한다. 본체 구현과 29종 플러그인은 공개 범위에 없으므로 빌드로는
+# 확인할 수 없고, 계약 자체가 온전한지만 본다.
+# 문서·스크린샷 검사는 docs.yml 에서 따로 돈다.
 
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -19,35 +20,29 @@ jobs:
 
       - name: Install Qt 6 base
         run: |
-          set -x
-          sudo apt-get update
-          sudo apt-get install -y qt6-base-dev pkg-config
-          echo "install exit: $?"
-
-      - name: Show what landed
-        run: |
-          set -x
-          dpkg -l | grep -i qt6 || true
-          pkg-config --list-all 2>/dev/null | grep -i '^Qt6' || true
-          ls -d /usr/include/*qt6* /usr/include/x86_64-linux-gnu/qt6 2>/dev/null || true
-          find /usr/include -maxdepth 4 -type d -name QtCore 2>/dev/null || true
-          find /usr/lib -name 'Qt6Core.pc' 2>/dev/null || true
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qt6-base-dev pkg-config
 
       - name: Locate Qt 6 headers
         id: qt
         run: |
-          # pkg-config 이름과 헤더 경로는 배포판마다 다르다. 있으면 쓰고,
-          # 없으면 QtCore 디렉터리를 직접 찾는다. 러너 셸이 -e 로 돌기
-          # 때문에 실패할 수 있는 조회는 모두 || true 로 받는다.
-          flags="$(pkg-config --cflags Qt6Core 2>/dev/null || true)"
+          # QWidget 과 QIcon 을 쓰는 헤더가 있어 Core 만으로는 부족하다.
+          # Qt6Widgets 를 함께 물어 Gui · Core 까지 끌어온다.
+          # 러너 셸이 -e 로 돌기 때문에 실패할 수 있는 조회는 || true 로 받는다.
+          flags="$(pkg-config --cflags Qt6Core Qt6Gui Qt6Widgets 2>/dev/null || true)"
 
           if [ -z "$flags" ]; then
-            core="$(find /usr/include -type d -name QtCore 2>/dev/null | head -1 || true)"
-            if [ -z "$core" ]; then
+            # pkg-config 이름이 다른 배포판을 위한 대비책
+            root="$(find /usr/include -maxdepth 3 -type d -name QtCore 2>/dev/null \
+                    | head -1 | xargs -r dirname || true)"
+            if [ -z "$root" ]; then
               echo "Qt 6 헤더를 찾지 못했습니다." >&2
               exit 1
             fi
-            flags="-I$(dirname "$core") -I$core"
+            flags="-I$root"
+            for m in QtCore QtGui QtWidgets; do
+              [ -d "$root/$m" ] && flags="$flags -I$root/$m"
+            done
           fi
 
           echo "qt_flags=$flags" >> "$GITHUB_OUTPUT"
@@ -57,15 +52,17 @@ jobs:
         run: |
           set -u
           CXXFLAGS="${{ steps.qt.outputs.qt_flags }} -fPIC -std=c++17 -Wall -Wextra"
-          echo "CXXFLAGS: $CXXFLAGS"
 
           # 두 헤더는 프로젝트 자체 정의 헤더인 DBExplorerDef.h 를 포함한다.
-          # 그 헤더는 공개 범위에 없으므로 여기서는 "그 하나를 빼면
-          # 자립적인가" 만 확인한다. 다른 오류가 섞여 있으면 실패시킨다.
+          # 그 헤더는 공개 범위에 없으므로 "그 하나를 빼면 자립적인가" 만
+          # 확인한다. 다른 오류가 섞여 있으면 실패시킨다. 그래서 Qt 모듈을
+          # 빠뜨려 QWidget 을 못 찾는 상황도 여기서 걸린다.
           NEEDS_DEF="docs/architecture/DatabasePluginInterface.h docs/architecture/ToolInterface.h"
 
           fail=0
+          checked=0
           for h in $(find docs/architecture -name '*.h' | sort); do
+            checked=$((checked+1))
             # 같은 헤더를 두 번 포함해 include guard 까지 함께 본다
             printf '#include "%s"\n#include "%s"\nint main(){return 0;}\n' "$h" "$h" > tu.cpp
 
@@ -76,10 +73,9 @@ jobs:
 
             case " $NEEDS_DEF " in
               *" $h "*)
-                # DBExplorerDef.h 가 없다는 오류 하나만 남아야 한다
-                others=$(grep -c 'error:' err.log || true)
-                defonly=$(grep -c "DBExplorerDef.h.*No such file" err.log || true)
-                if [ "$defonly" -ge 1 ] && [ "$others" -le 1 ]; then
+                errors=$(grep -c 'error:' err.log || true)
+                defmiss=$(grep -c "DBExplorerDef.h.*No such file" err.log || true)
+                if [ "$defmiss" -ge 1 ] && [ "$errors" -le 1 ]; then
                   echo "  skip    $h  (비공개 DBExplorerDef.h 외에는 자립적)"
                 else
                   echo "  FAIL    $h  (DBExplorerDef.h 누락 외의 오류가 있습니다)"
@@ -97,4 +93,5 @@ jobs:
 
           rm -f tu.cpp err.log
           echo "---"
+          echo "검사한 헤더: $checked"
           exit $fail
