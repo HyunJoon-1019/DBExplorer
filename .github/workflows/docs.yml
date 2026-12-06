@@ -20,5 +20,8 @@ jobs:
       - name: Relative links in Markdown resolve
         run: python3 .github/scripts/check_links.py
 
+      - name: Code fences are balanced and stand alone
+        run: python3 .github/scripts/check_fences.py
+
       - name: Screenshots are intact PNG files
         run: python3 .github/scripts/check_screenshots.py
