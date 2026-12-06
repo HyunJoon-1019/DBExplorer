@@ -1,5 +1,7 @@
 # DBExplorer
 
+[![Docs](https://github.com/HyunJoon-1019/DBExplorer/actions/workflows/docs.yml/badge.svg)](https://github.com/HyunJoon-1019/DBExplorer/actions/workflows/docs.yml)
+
 > **포트폴리오 공개 저장소** — 실행 화면, 아키텍처 인터페이스, 검증 스위트 문서를 담았습니다.
 > 구현부는 공개하지 않습니다. 코드 리뷰나 상세 내용이 필요하시면 연락 주세요.
 
